@@ -1,38 +1,37 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { doubts, type InsertDoubt, type Doubt } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getDoubts(): Promise<Doubt[]>;
+  getDoubt(id: number): Promise<Doubt | undefined>;
+  createDoubt(doubt: InsertDoubt): Promise<Doubt>;
+  updateDoubtAnswer(id: number, answer: string): Promise<Doubt>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getDoubts(): Promise<Doubt[]> {
+    return await db.select().from(doubts).orderBy(desc(doubts.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getDoubt(id: number): Promise<Doubt | undefined> {
+    const [doubt] = await db.select().from(doubts).where(eq(doubts.id, id));
+    return doubt;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createDoubt(insertDoubt: InsertDoubt): Promise<Doubt> {
+    const [doubt] = await db.insert(doubts).values(insertDoubt).returning();
+    return doubt;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateDoubtAnswer(id: number, answer: string): Promise<Doubt> {
+    const [updated] = await db
+      .update(doubts)
+      .set({ answer, isResolved: true })
+      .where(eq(doubts.id, id))
+      .returning();
+    return updated;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
